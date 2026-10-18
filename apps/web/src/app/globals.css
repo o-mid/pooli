@@ -2538,34 +2538,47 @@ html[dir="rtl"] .back-chevron {
   background: var(--bg-grouped);
   overflow: hidden;
   padding-block: var(--space-3);
+  direction: ltr;
 }
 
 .lp-marquee-track {
   display: flex;
-  gap: var(--space-8);
   width: max-content;
   font-size: var(--text-footnote);
   font-weight: 600;
   color: var(--ink-secondary);
 }
 
-.lp-marquee-track span {
+.lp-marquee-group,
+.lp-marquee-static {
+  align-items: center;
   flex-shrink: 0;
+  gap: var(--space-8);
+  padding-inline-end: var(--space-8);
 }
 
 .lp-marquee-group {
   display: flex;
-  gap: var(--space-8);
-  padding-inline: var(--space-4);
+}
+
+.lp-marquee-static {
+  display: none;
+}
+
+.lp-marquee-group span,
+.lp-marquee-static span {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .lp-marquee-track {
-    animation: lp-marquee 32s linear infinite;
+    animation: lp-marquee 48s linear infinite;
   }
 
-  html[dir="rtl"] .lp-marquee-track {
-    animation-name: lp-marquee-rtl;
+  .lp-marquee {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
   }
 }
 
@@ -2574,21 +2587,18 @@ html[dir="rtl"] .back-chevron {
   to { transform: translateX(-50%); }
 }
 
-@keyframes lp-marquee-rtl {
-  from { transform: translateX(0); }
-  to { transform: translateX(50%); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .lp-marquee-track {
-    animation: none;
+    display: none;
+  }
+
+  .lp-marquee-static {
+    display: flex;
     width: 100%;
     justify-content: center;
     flex-wrap: wrap;
-  }
-
-  .lp-marquee-track .lp-marquee-group:last-child {
-    display: none;
+    row-gap: var(--space-2);
+    padding-inline: var(--space-4);
   }
 
   .lp-pain-line {
@@ -2657,26 +2667,57 @@ html[dir="rtl"] .back-chevron {
   text-align: center;
 }
 
-.lp-feature-list {
+.lp-steps {
   display: grid;
-  gap: var(--space-12);
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
 }
 
-.lp-feature-row {
-  display: grid;
-  gap: var(--space-6);
+.lp-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  height: 100%;
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+}
+
+.lp-step-head {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
-.lp-feature-step {
-  margin-bottom: var(--space-2);
+.lp-step-index {
+  font-size: var(--text-title2);
+  font-weight: 600;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
   color: var(--brand);
 }
 
-.lp-feature-copy .lp-body {
+.lp-step-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+}
+
+.lp-step .lp-item-title,
+.lp-step .lp-body {
   margin: 0;
+}
+
+.lp-step .lp-body {
+  max-width: none;
 }
 
 @media (min-width: 768px) {
@@ -2684,41 +2725,12 @@ html[dir="rtl"] .back-chevron {
     text-align: start;
   }
 
-  .lp-feature-row {
-    grid-template-columns: minmax(0, 1.3fr) minmax(8rem, 12rem);
-    gap: var(--space-10);
-  }
-
-  .lp-feature-row-flip {
-    grid-template-columns: minmax(8rem, 12rem) minmax(0, 1.3fr);
-  }
-
-  .lp-feature-row-flip .lp-feature-copy {
-    order: 2;
-  }
-
-  .lp-feature-row-flip .lp-feature-visual {
-    order: 1;
+  .lp-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
   }
 }
 
-.lp-feature-visual {
-  display: flex;
-  justify-content: center;
-}
-
-.lp-feature-icon-card {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 7rem;
-  height: 7rem;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--separator);
-}
-
-.lp-feature-icon-card .icons8-icon,
 .lp-checkout-demo .checkout-preview-chrome,
 .lp-checkout-demo .checkout-preview-body {
   position: relative;

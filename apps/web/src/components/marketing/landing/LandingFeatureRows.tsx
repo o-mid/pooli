@@ -1,7 +1,6 @@
 "use client";
 
 import { Icons8Icon, type Icons8Name } from "@/components/icons/Icons8Icon";
-import { BorderBeam } from "@/components/motion/BorderBeam";
 import { StaggerItem, StaggerRoot } from "@/components/motion/Stagger";
 import { TextReveal } from "@/components/motion/TextReveal";
 import { useLocale, useT } from "@/i18n/LocaleProvider";
@@ -26,27 +25,19 @@ export function LandingFeatureRows() {
       <h2 className="lp-headline">
         <TextReveal text={m.steps.title} />
       </h2>
-      <StaggerRoot className="lp-feature-list">
-        {rows.map((row, index) => {
-          const flip = index % 2 === 1;
-          return (
-            <StaggerItem key={row.titleKey}>
-              <article className={`lp-feature-row${flip ? " lp-feature-row-flip" : ""}`}>
-                <div className="lp-feature-copy">
-                  <p className="lp-caption lp-feature-step">{stepFmt.format(index + 1)}</p>
-                  <h3 className="lp-item-title">{m.steps[row.titleKey]}</h3>
-                  <p className="lp-body">{m.steps[row.bodyKey]}</p>
-                </div>
-                <div className="lp-feature-visual" aria-hidden="true">
-                  <div className="lp-feature-icon-card lp-beam-host">
-                    <BorderBeam size={56} duration={2.2} />
-                    <Icons8Icon name={row.icon} size="lg" />
-                  </div>
-                </div>
-              </article>
-            </StaggerItem>
-          );
-        })}
+      <StaggerRoot className="lp-steps">
+        {rows.map((row, index) => (
+          <StaggerItem key={row.titleKey} className="lp-step">
+            <div className="lp-step-head">
+              <span className="lp-step-index">{stepFmt.format(index + 1)}</span>
+              <span className="lp-step-icon" aria-hidden="true">
+                <Icons8Icon name={row.icon} size="md" />
+              </span>
+            </div>
+            <h3 className="lp-item-title">{m.steps[row.titleKey]}</h3>
+            <p className="lp-body">{m.steps[row.bodyKey]}</p>
+          </StaggerItem>
+        ))}
       </StaggerRoot>
     </section>
   );
