@@ -33,37 +33,40 @@ export function SiteHeader() {
   );
 
   return (
-    <header className="marketing-header lp-header">
-      <Link href="/" className="marketing-logo">
-        <BrandMark localeHint={locale} size={32} />
-      </Link>
-      <nav className="marketing-nav desktop-only" aria-label="Primary">
-        {navLinks}
-      </nav>
-      <div className="marketing-header-actions">
-        <LanguageSwitch />
-        <span className="desktop-only">
-          <ThemeToggle />
-        </span>
-        <Link className="btn btn-ghost desktop-only" href={authed ? "/app" : "/login"}>
-          {authed ? t.openPooli : m.signIn}
-        </Link>
-        <Link className="btn btn-primary desktop-only" href="/register">
-          {m.createAccount}
-        </Link>
-        <motion.button
-          type="button"
-          className="btn btn-secondary mobile-only marketing-menu-btn"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen(true)}
-          whileTap={reduceMotion ? undefined : { scale: 0.94 }}
-          transition={{ duration: 0.2 }}
-        >
-          {m.menu}
-        </motion.button>
-      </div>
+    <div className="lp-chrome">
+      <header className="marketing-header lp-header">
+        <div className="lp-header-bar">
+          <Link href="/" className="marketing-logo">
+            <BrandMark localeHint={locale} size={32} />
+          </Link>
+          <nav className="marketing-nav desktop-only" aria-label="Primary">
+            {navLinks}
+          </nav>
+          <div className="marketing-header-actions">
+            <LanguageSwitch />
+            <span className="desktop-only">
+              <ThemeToggle />
+            </span>
+            <Link className="btn btn-ghost desktop-only" href={authed ? "/app" : "/login"}>
+              {authed ? t.openPooli : m.signIn}
+            </Link>
+            <Link className="btn btn-ghost desktop-only" href="/register">
+              {m.createAccount}
+            </Link>
+            <motion.button
+              type="button"
+              className="btn btn-secondary mobile-only marketing-menu-btn"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+              whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+              transition={{ duration: 0.12 }}
+            >
+              {m.menu}
+            </motion.button>
+          </div>
+        </div>
+      </header>
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={m.menu} labelledBy="marketing-menu-title">
-        <h2 id="marketing-menu-title" className="sr-only">{m.menu}</h2>
         <nav className="marketing-mobile-nav" aria-label="Mobile">
           <ThemeToggle />
           {navLinks}
@@ -75,6 +78,6 @@ export function SiteHeader() {
           </Link>
         </nav>
       </Sheet>
-    </header>
+    </div>
   );
 }

@@ -16,8 +16,7 @@ function scrollToHowItWorks(e: MouseEvent<HTMLAnchorElement>) {
 }
 
 export function LandingHero() {
-  const t = useT();
-  const m = t.marketing;
+  const m = useT().marketing;
 
   return (
     <section className="lp-hero" id="top">
@@ -25,28 +24,28 @@ export function LandingHero() {
       <div className="lp-hero-fade" aria-hidden="true" />
 
       <div className="lp-hero-inner">
-        <p className="lp-hero-badge lp-hero-badge-in">{m.hero.eyebrow}</p>
-        <h1 className="lp-hero-title lp-hero-title-gradient">
-          <BlurText text={m.hero.h1} />
-        </h1>
-        <div className="lp-hero-sub-wrap">
-          <SlideIn>
-            <p className="lp-hero-sub">{m.hero.sub}</p>
+        <div className="lp-hero-copy">
+          <p className="lp-caption">{m.hero.eyebrow}</p>
+          <h1 className="lp-title">
+            <BlurText text={m.hero.h1} />
+          </h1>
+          <SlideIn trigger="load" delay={0.12}>
+            <p className="lp-body">{m.hero.sub}</p>
+          </SlideIn>
+          <SlideIn trigger="load" delay={0.2} className="lp-actions">
+            <LandingPrimaryCta href="/register">{m.hero.ctaPrimary}</LandingPrimaryCta>
+            <a className="btn btn-ghost" href="#how-it-works" onClick={scrollToHowItWorks}>
+              {m.hero.ctaSecondary}
+            </a>
+          </SlideIn>
+          <SlideIn trigger="load" delay={0.28} className="lp-hero-notes">
+            <p className="lp-footnote">{m.builtFor.line1}</p>
+            <p className="lp-footnote">{m.builtFor.line2}</p>
           </SlideIn>
         </div>
-        <SlideIn delay={0.08} className="lp-hero-actions">
-          <LandingPrimaryCta href="/register">{m.hero.ctaPrimary}</LandingPrimaryCta>
-          <a className="btn btn-secondary lp-btn-pill" href="#how-it-works" onClick={scrollToHowItWorks}>
-            {m.hero.ctaSecondary}
-          </a>
-        </SlideIn>
-        <SlideIn delay={0.12}>
-          <p className="lp-hero-meta">{m.builtFor.line1}</p>
-          <p className="lp-hero-meta muted">{m.builtFor.line2}</p>
-        </SlideIn>
-        <SlideIn delay={0.15} spring={false} duration={1.1} className="lp-hero-visual">
+        <div className="lp-hero-visual">
           <CheckoutDemo label={m.hero.demoLabel} />
-        </SlideIn>
+        </div>
       </div>
     </section>
   );

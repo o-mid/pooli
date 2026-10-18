@@ -1,8 +1,7 @@
 "use client";
 
 import { Icons8Icon, type Icons8Name } from "@/components/icons/Icons8Icon";
-import { HoverLift } from "@/components/motion/HoverLift";
-import { StaggerItem, StaggerRoot } from "@/components/motion/Stagger";
+import { SlideIn } from "@/components/motion/SlideIn";
 import { TextReveal } from "@/components/motion/TextReveal";
 import { useT } from "@/i18n/LocaleProvider";
 
@@ -23,25 +22,23 @@ export function LandingBenefits() {
   const m = useT().marketing;
 
   return (
-    <section className="lp-benefits">
-      <h2 className="lp-section-title">
+    <section className="lp-region lp-benefits">
+      <h2 className="lp-headline">
         <TextReveal text={m.benefits.title} />
       </h2>
-      <StaggerRoot className="lp-benefit-grid">
-        {benefitRows.map((row) => (
-          <StaggerItem key={row.titleKey}>
-            <HoverLift>
-              <div className="lp-benefit-card">
-                <Icons8Icon name={row.icon} size="lg" />
-                <div>
-                  <strong>{m.benefits[row.titleKey]}</strong>
-                  <p className="muted">{m.benefits[row.bodyKey]}</p>
-                </div>
+      <SlideIn>
+        <ul className="lp-benefit-grid">
+          {benefitRows.map((row) => (
+            <li key={row.titleKey} className="lp-benefit-card">
+              <Icons8Icon name={row.icon} size="lg" />
+              <div>
+                <h3 className="lp-item-title">{m.benefits[row.titleKey]}</h3>
+                <p className="lp-body">{m.benefits[row.bodyKey]}</p>
               </div>
-            </HoverLift>
-          </StaggerItem>
-        ))}
-      </StaggerRoot>
+            </li>
+          ))}
+        </ul>
+      </SlideIn>
     </section>
   );
 }
