@@ -148,7 +148,8 @@ func (m *Matcher) Ingest(ctx context.Context, ev domain.ChainEvent) (MatchResult
 			  AND ar.token_contract = $3
 			  AND ar.pay_amount_base_units = $4
 			ORDER BY CASE ar.status WHEN 'active' THEN 0 ELSE 1 END
-			LIMIT 1`,
+			LIMIT 1
+			FOR UPDATE OF ar, pi`,
 				toNorm, ev.Network, tokenNorm, ev.AmountBaseUnits,
 			).Scan(&optionID, &intentID, &intentStatus, &expiresAt, &merchantID, &reservationStatus)
 			if err == pgx.ErrNoRows {
