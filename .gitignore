@@ -5,6 +5,7 @@ out/
 .env
 .env.local
 *.log
+dump.rdb
 .DS_Store
 coverage/
 bin/

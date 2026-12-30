@@ -773,3 +773,145 @@ func TestOnTransitionRunsAfterCommit(t *testing.T) {
 		t.Fatalf("OnTransition saw status %q; want committed PAID (side effects must run after TX)", statusInHook)
 	}
 }
+
+func TestApplyConfirmationsDoesNotSettleNeedsReview(t *testing.T) {
+	pool := setup(t)
+	ctx := context.Background()
+	contract := "0x55d398326f99059ff775485246999027b3197955"
+	dest := uniqDest(41)
+	mid := seedMerchantWallet(t, pool, "bsc", dest, contract)
+	pay := uniqAmount(940)
+	intentID, optionID := createIntentWithAmount(t, pool, mid, "bsc", dest, contract, pay-1, pay)
+	m := &payment.Matcher{Pool: pool, BSCConfirmations: 12}
+	first := bscEvent(dest, contract, pay, 1)
+	res, err := m.Ingest(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.NewStatus != domain.StatusConfirming {
+		t.Fatalf("expected CONFIRMING got %#v", res)
+	}
+	dup, err := m.Ingest(ctx, bscEvent(dest, contract, pay, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup.NewStatus != domain.StatusNeedsReview {
+		t.Fatalf("expected NEEDS_REVIEW got %#v", dup)
+	}
+	if err := m.ApplyConfirmations(ctx, first.EventID, 99); err != nil {
+		t.Fatal(err)
+	}
+	var intentStatus, orderStatus, optStatus string
+	var usage int
+	_ = pool.QueryRow(ctx, `SELECT status FROM payment_intents WHERE id=$1::uuid`, intentID).Scan(&intentStatus)
+	_ = pool.QueryRow(ctx, `
+		SELECT o.status FROM orders o
+		JOIN payment_intents pi ON pi.order_id = o.id
+		WHERE pi.id=$1::uuid`, intentID).Scan(&orderStatus)
+	_ = pool.QueryRow(ctx, `SELECT status FROM payment_options WHERE id=$1::uuid`, optionID).Scan(&optStatus)
+	_ = pool.QueryRow(ctx, `SELECT COALESCE(SUM(verified_payments),0) FROM usage_counters WHERE merchant_id=$1::uuid`, mid).Scan(&usage)
+	if intentStatus != domain.StatusNeedsReview {
+		t.Fatalf("ApplyConfirmations settled a NEEDS_REVIEW intent: intent=%s order=%s option=%s usage=%d",
+			intentStatus, orderStatus, optStatus, usage)
+	}
+	if orderStatus == "PAID" || optStatus == "SETTLED" || usage != 0 {
+		t.Fatalf("review intent must not settle order=%s option=%s usage=%d", orderStatus, optStatus, usage)
+	}
+}
+
+func TestConcurrentExactIngestSettlesOnce(t *testing.T) {
+	pool := setup(t)
+	ctx := context.Background()
+	contract := "0x55d398326f99059ff775485246999027b3197955"
+	dest := uniqDest(42)
+	mid := seedMerchantWallet(t, pool, "bsc", dest, contract)
+	pay := uniqAmount(941)
+	intentID, optionID := createIntentWithAmount(t, pool, mid, "bsc", dest, contract, pay-1, pay)
+	m := &payment.Matcher{Pool: pool, BSCConfirmations: 1}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := m.Ingest(ctx, bscEvent(dest, contract, pay, 99))
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var intentStatus, orderStatus, optStatus, resStatus string
+	var usage, paidMatches, dupMatches int
+	_ = pool.QueryRow(ctx, `SELECT status FROM payment_intents WHERE id=$1::uuid`, intentID).Scan(&intentStatus)
+	_ = pool.QueryRow(ctx, `
+		SELECT o.status FROM orders o
+		JOIN payment_intents pi ON pi.order_id = o.id
+		WHERE pi.id=$1::uuid`, intentID).Scan(&orderStatus)
+	_ = pool.QueryRow(ctx, `SELECT status FROM payment_options WHERE id=$1::uuid`, optionID).Scan(&optStatus)
+	_ = pool.QueryRow(ctx, `SELECT status FROM amount_reservations WHERE payment_option_id=$1::uuid`, optionID).Scan(&resStatus)
+	_ = pool.QueryRow(ctx, `SELECT COALESCE(SUM(verified_payments),0) FROM usage_counters WHERE merchant_id=$1::uuid`, mid).Scan(&usage)
+	_ = pool.QueryRow(ctx, `SELECT COUNT(*) FROM matched_transactions WHERE payment_intent_id=$1::uuid AND match_type='EXACT'`, intentID).Scan(&paidMatches)
+	_ = pool.QueryRow(ctx, `SELECT COUNT(*) FROM matched_transactions WHERE payment_intent_id=$1::uuid AND match_type='DUPLICATE_PAYMENT'`, intentID).Scan(&dupMatches)
+	if usage != 1 {
+		t.Fatalf("concurrent exact ingest credited usage %d times; intent=%s order=%s option=%s reservation=%s exact=%d duplicate=%d",
+			usage, intentStatus, orderStatus, optStatus, resStatus, paidMatches, dupMatches)
+	}
+	if paidMatches != 1 {
+		t.Fatalf("expected one EXACT match, got %d (duplicate=%d intent=%s)", paidMatches, dupMatches, intentStatus)
+	}
+}
+
+func TestConcurrentApplyConfirmationsSettlesOnce(t *testing.T) {
+	pool := setup(t)
+	ctx := context.Background()
+	contract := "0x55d398326f99059ff775485246999027b3197955"
+	dest := uniqDest(43)
+	mid := seedMerchantWallet(t, pool, "bsc", dest, contract)
+	pay := uniqAmount(942)
+	intentID, optionID := createIntentWithAmount(t, pool, mid, "bsc", dest, contract, pay-1, pay)
+	m := &payment.Matcher{Pool: pool, BSCConfirmations: 12}
+	ev := bscEvent(dest, contract, pay, 0)
+	res, err := m.Ingest(ctx, ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.NewStatus != domain.StatusSeen {
+		t.Fatalf("expected SEEN got %#v", res)
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- m.ApplyConfirmations(ctx, ev.EventID, 12)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var intentStatus, optStatus string
+	var usage int
+	_ = pool.QueryRow(ctx, `SELECT status FROM payment_intents WHERE id=$1::uuid`, intentID).Scan(&intentStatus)
+	_ = pool.QueryRow(ctx, `SELECT status FROM payment_options WHERE id=$1::uuid`, optionID).Scan(&optStatus)
+	_ = pool.QueryRow(ctx, `SELECT COALESCE(SUM(verified_payments),0) FROM usage_counters WHERE merchant_id=$1::uuid`, mid).Scan(&usage)
+	if intentStatus != domain.StatusPaid || optStatus != "SETTLED" {
+		t.Fatalf("expected settled PAID intent=%s option=%s", intentStatus, optStatus)
+	}
+	if usage != 1 {
+		t.Fatalf("concurrent confirmation updates credited usage %d times", usage)
+	}
+}

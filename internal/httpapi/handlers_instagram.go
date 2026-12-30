@@ -56,11 +56,10 @@ func (s *Server) handleInstagramWebhook(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
-	if secret := strings.TrimSpace(s.Cfg.InstagramAppSecret); secret != "" {
-		if !validHubSignature(secret, raw, r.Header.Get("X-Hub-Signature-256")) {
-			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-			return
-		}
+	secret := strings.TrimSpace(s.Cfg.InstagramAppSecret)
+	if secret == "" || !validHubSignature(secret, raw, r.Header.Get("X-Hub-Signature-256")) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
 	}
 	var payload igWebhookPayload
 	if err := json.Unmarshal(raw, &payload); err != nil || payload.Object != "instagram" {

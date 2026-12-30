@@ -36,6 +36,14 @@ func igWebhookBody(sender, text, mid string, echo, self bool) []byte {
 	return b
 }
 
+const igTestAppSecret = "app-secret"
+
+func igHubSignature(body []byte) string {
+	mac := hmac.New(sha256.New, []byte(igTestAppSecret))
+	_, _ = mac.Write(body)
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
 func postIGWebhook(t *testing.T, h http.Handler, body []byte, sig string) int {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/integrations/instagram/webhook", bytes.NewReader(body))
@@ -46,6 +54,11 @@ func postIGWebhook(t *testing.T, h http.Handler, body []byte, sig string) int {
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	return rr.Code
+}
+
+func postSignedIGWebhook(t *testing.T, h http.Handler, body []byte) int {
+	t.Helper()
+	return postIGWebhook(t, h, body, igHubSignature(body))
 }
 
 func TestInstagramWebhookChallenge(t *testing.T) {
@@ -93,6 +106,7 @@ func TestInstagramIgnoreEchoAndSelf(t *testing.T) {
 	srv.Cfg.InstagramEnabled = true
 	srv.Cfg.InstagramAccessToken = "tok"
 	srv.Cfg.InstagramIGUserID = "bot"
+	srv.Cfg.InstagramAppSecret = igTestAppSecret
 	replies := 0
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		replies++
@@ -102,10 +116,10 @@ func TestInstagramIgnoreEchoAndSelf(t *testing.T) {
 	srv.Instagram = &instagram.Client{Token: "tok", BaseURL: fake.URL, HTTP: fake.Client()}
 	h := srv.Router()
 
-	if c := postIGWebhook(t, h, igWebhookBody("ig1", "hi", "mid-echo", true, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig1", "hi", "mid-echo", true, false)); c != 200 {
 		t.Fatalf("echo %d", c)
 	}
-	if c := postIGWebhook(t, h, igWebhookBody("ig1", "hi", "mid-self", false, true), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig1", "hi", "mid-self", false, true)); c != 200 {
 		t.Fatalf("self %d", c)
 	}
 	if replies != 0 {
@@ -118,6 +132,7 @@ func TestInstagramBindAndCreateOnce(t *testing.T) {
 	srv.Cfg.InstagramEnabled = true
 	srv.Cfg.InstagramAccessToken = "tok"
 	srv.Cfg.InstagramIGUserID = "bot"
+	srv.Cfg.InstagramAppSecret = igTestAppSecret
 	srv.Cfg.InstagramBindCodeTTL = 10 * time.Minute
 	var lastText string
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +167,7 @@ func TestInstagramBindAndCreateOnce(t *testing.T) {
 	}
 
 	// Unknown IGSID without a valid code gets help, no order.
-	if c := postIGWebhook(t, h, igWebhookBody("ig-unknown", "350000", "mid-help", false, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig-unknown", "350000", "mid-help", false, false)); c != 200 {
 		t.Fatalf("help %d", c)
 	}
 	if !strings.Contains(lastText, "Settings") {
@@ -164,7 +179,7 @@ func TestInstagramBindAndCreateOnce(t *testing.T) {
 		t.Fatal("unbound must not create orders")
 	}
 
-	if c := postIGWebhook(t, h, igWebhookBody("ig-seller", rawCode, "mid-bind", false, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig-seller", rawCode, "mid-bind", false, false)); c != 200 {
 		t.Fatalf("bind %d", c)
 	}
 	if !strings.Contains(lastText, "connected") && !strings.Contains(lastText, "متصل") {
@@ -172,7 +187,7 @@ func TestInstagramBindAndCreateOnce(t *testing.T) {
 	}
 
 	// Reuse fail
-	if c := postIGWebhook(t, h, igWebhookBody("ig-other", rawCode, "mid-reuse", false, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig-other", rawCode, "mid-reuse", false, false)); c != 200 {
 		t.Fatalf("reuse %d", c)
 	}
 	if !strings.Contains(lastText, "Settings") {
@@ -180,10 +195,10 @@ func TestInstagramBindAndCreateOnce(t *testing.T) {
 	}
 
 	// Amount without confirm must not create.
-	if c := postIGWebhook(t, h, igWebhookBody("ig-seller", "پرداخت", "mid-pay", false, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig-seller", "پرداخت", "mid-pay", false, false)); c != 200 {
 		t.Fatalf("pay %d", c)
 	}
-	if c := postIGWebhook(t, h, igWebhookBody("ig-seller", "۳۵۰٬۰۰۰", "mid-amt", false, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig-seller", "۳۵۰٬۰۰۰", "mid-amt", false, false)); c != 200 {
 		t.Fatalf("amount %d", c)
 	}
 	_ = srv.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM orders`).Scan(&orders)
@@ -191,7 +206,7 @@ func TestInstagramBindAndCreateOnce(t *testing.T) {
 		t.Fatal("unconfirmed amount must not create")
 	}
 
-	if c := postIGWebhook(t, h, igWebhookBody("ig-seller", "بله", "mid-yes", false, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig-seller", "بله", "mid-yes", false, false)); c != 200 {
 		t.Fatalf("confirm %d", c)
 	}
 	if !strings.Contains(lastText, "/p/") {
@@ -207,7 +222,7 @@ func TestInstagramBindAndCreateOnce(t *testing.T) {
 	}
 
 	// Duplicate webhook does not create twice.
-	if c := postIGWebhook(t, h, igWebhookBody("ig-seller", "بله", "mid-yes", false, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig-seller", "بله", "mid-yes", false, false)); c != 200 {
 		t.Fatalf("dup %d", c)
 	}
 	_ = srv.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM orders`).Scan(&orders)
@@ -230,6 +245,7 @@ func TestInstagramBindExpired(t *testing.T) {
 	srv.Cfg.InstagramEnabled = true
 	srv.Cfg.InstagramAccessToken = "tok"
 	srv.Cfg.InstagramIGUserID = "bot"
+	srv.Cfg.InstagramAppSecret = igTestAppSecret
 	srv.Cfg.InstagramBindCodeTTL = time.Minute
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
@@ -247,13 +263,30 @@ func TestInstagramBindExpired(t *testing.T) {
 	hash := hex.EncodeToString(sum[:])
 	_, _ = srv.Pool.Exec(context.Background(), `
 		UPDATE instagram_bind_codes SET expires_at=$2 WHERE code_hash=$1`, hash, time.Now().UTC().Add(-time.Minute))
-	if c := postIGWebhook(t, h, igWebhookBody("ig-late", rawCode, "mid-exp", false, false), ""); c != 200 {
+	if c := postSignedIGWebhook(t, h, igWebhookBody("ig-late", rawCode, "mid-exp", false, false)); c != 200 {
 		t.Fatalf("expired %d", c)
 	}
 	var n int
 	_ = srv.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM instagram_connections`).Scan(&n)
 	if n != 0 {
 		t.Fatal("expired code must not bind")
+	}
+}
+
+func TestInstagramReadyWithoutSecretDoesNotProcess(t *testing.T) {
+	srv, _ := newTestServer(t)
+	srv.Cfg.InstagramEnabled = true
+	srv.Cfg.InstagramAccessToken = "tok"
+	srv.Cfg.InstagramIGUserID = "bot"
+	srv.Cfg.InstagramAppSecret = ""
+	h := srv.Router()
+	if c := postIGWebhook(t, h, igWebhookBody("ig1", "hi", "mid-nosecret", false, false), ""); c != 200 {
+		t.Fatalf("unsigned POST want 200 got %d", c)
+	}
+	var n int
+	_ = srv.Pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM instagram_updates`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("Instagram webhook processed without an app secret, updates=%d", n)
 	}
 }
 

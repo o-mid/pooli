@@ -14,8 +14,8 @@ Exception states: `EXPIRED`, `UNDERPAID`, `OVERPAID`, `LATE_PAYMENT`, `NEEDS_REV
 
 ## Transitions
 
-1. Order created with fiat TMN amount and checkout field definitions.
-2. Payment intent created; rate quote persisted; unique amounts reserved per network option.
+1. Order created with a USDT amount (`amount_usdt_base_units`) or a legacy TMN amount, plus checkout field definitions.
+2. Payment intent created; USDT-native orders skip a live fiat rate; unique amounts reserved per network option.
 3. Buyer submits customer details and selects a network.
 4. Worker observes chain transfer events for watched merchant addresses.
 5. Event normalized → verified (network, token allowlist, destination, amount) → matched.
