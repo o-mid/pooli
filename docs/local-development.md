@@ -10,8 +10,8 @@ go run ./apps/api
 # terminal 2
 go run ./apps/chain-worker
 # terminal 3
-pnpm install
-pnpm --filter @pooli/web dev
+npm install
+npm run dev --workspace=@pooli/web
 ```
 
 Open `http://localhost:3000`.

@@ -384,3 +384,91 @@ func TestCreateOrderFromCustomer(t *testing.T) {
 		t.Fatalf("customer_id %v", detail["customer_id"])
 	}
 }
+
+func TestCreateOrderRejectsNonPositiveUSDT(t *testing.T) {
+	srv, _ := newTestServer(t)
+	h := srv.Router()
+	cookie := registerMerchant(t, h, "amt@pooli.test", "Amt Shop")
+	code, body, _ := doJSON(t, h, "POST", "/api/v1/orders", map[string]any{
+		"amount_usdt_base_units": int64(-1), "title": "Bad amount",
+	}, cookie)
+	if code == 201 {
+		t.Fatalf("negative USDT amount created an order: %#v", body)
+	}
+	if code != 400 {
+		t.Fatalf("negative USDT want 400 got %d %#v", code, body)
+	}
+	code, body, _ = doJSON(t, h, "POST", "/api/v1/orders", map[string]any{
+		"amount_usdt_base_units": int64(0), "title": "Zero amount",
+	}, cookie)
+	if code == 201 {
+		t.Fatalf("zero USDT amount created an order: %#v", body)
+	}
+}
+
+func TestMerchantCannotReadAnotherMerchantsOrder(t *testing.T) {
+	srv, _ := newTestServer(t)
+	h := srv.Router()
+	cookieA := registerMerchant(t, h, "orda@pooli.test", "Order A")
+	cookieB := registerMerchant(t, h, "ordb@pooli.test", "Order B")
+	_, _, _ = doJSON(t, h, "POST", "/api/v1/wallets", map[string]any{
+		"network": "tron", "address": "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf", "label": "Main", "is_default": true,
+	}, cookieA)
+	code, order, _ := doJSON(t, h, "POST", "/api/v1/orders", map[string]any{
+		"amount_usdt_base_units": int64(12_500_000), "title": "Private order",
+	}, cookieA)
+	if code != 201 {
+		t.Fatalf("create %d %#v", code, order)
+	}
+	orderID, _ := order["id"].(string)
+	code, got, _ := doJSON(t, h, "GET", "/api/v1/orders/"+orderID, nil, cookieB)
+	if code != 404 {
+		t.Fatalf("cross-merchant order get want 404 got %d %#v", code, got)
+	}
+}
+
+func TestCreatePaymentIntentTwiceDoesNotDuplicateOptions(t *testing.T) {
+	srv, _ := newTestServer(t)
+	h := srv.Router()
+	cookie := registerMerchant(t, h, "intent2@pooli.test", "Intent Shop")
+	code, _, _ := doJSON(t, h, "POST", "/api/v1/wallets", map[string]any{
+		"network": "tron", "address": "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf", "label": "Main", "is_default": true,
+	}, cookie)
+	if code != 201 {
+		t.Fatalf("wallet %d", code)
+	}
+	createIntent := false
+	code, order, _ := doJSON(t, h, "POST", "/api/v1/orders", map[string]any{
+		"amount_usdt_base_units": int64(12_500_000), "title": "Intent twice", "create_intent": createIntent,
+	}, cookie)
+	if code != 201 {
+		t.Fatalf("order %d %#v", code, order)
+	}
+	orderID, _ := order["id"].(string)
+	code, first, _ := doJSON(t, h, "POST", "/api/v1/orders/"+orderID+"/payment-intent", map[string]any{
+		"networks": []string{"tron"},
+	}, cookie)
+	if code != 201 {
+		t.Fatalf("first intent %d %#v", code, first)
+	}
+	code, second, _ := doJSON(t, h, "POST", "/api/v1/orders/"+orderID+"/payment-intent", map[string]any{
+		"networks": []string{"tron"},
+	}, cookie)
+	if code != 201 && code != 200 && code != 409 {
+		t.Fatalf("second intent %d %#v", code, second)
+	}
+	var options, reservations int
+	_ = srv.Pool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM payment_options po
+		JOIN payment_intents pi ON pi.id = po.payment_intent_id
+		WHERE pi.order_id=$1::uuid AND po.network='tron'`, orderID).Scan(&options)
+	_ = srv.Pool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM amount_reservations ar
+		JOIN payment_options po ON po.id = ar.payment_option_id
+		JOIN payment_intents pi ON pi.id = po.payment_intent_id
+		WHERE pi.order_id=$1::uuid AND ar.status IN ('active','matched')`, orderID).Scan(&reservations)
+	if options != 1 || reservations != 1 {
+		t.Fatalf("second payment-intent left options=%d reservations=%d first=%#v second=%#v",
+			options, reservations, first, second)
+	}
+}

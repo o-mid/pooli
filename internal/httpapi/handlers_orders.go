@@ -508,8 +508,32 @@ func (s *Server) createPaymentIntentForOrder(ctx context.Context, merchantID, or
 
 	var intentID string
 	err = payment.WithTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		var quoteID string
+		var lockedOrder string
+		if err := tx.QueryRow(ctx, `
+			SELECT id::text FROM orders WHERE id=$1::uuid AND merchant_id=$2::uuid FOR UPDATE`,
+			orderID, merchantID).Scan(&lockedOrder); err != nil {
+			return err
+		}
+		var existingIntent string
 		err := tx.QueryRow(ctx, `
+			SELECT id::text FROM payment_intents WHERE order_id=$1::uuid FOR UPDATE`, orderID).Scan(&existingIntent)
+		if err == nil {
+			var activeOptions int
+			if err := tx.QueryRow(ctx, `
+				SELECT COUNT(*) FROM payment_options
+				WHERE payment_intent_id=$1::uuid AND status='ACTIVE'`, existingIntent).Scan(&activeOptions); err != nil {
+				return err
+			}
+			if activeOptions > 0 {
+				intentID = existingIntent
+				return nil
+			}
+		} else if err != pgx.ErrNoRows {
+			return err
+		}
+
+		var quoteID string
+		err = tx.QueryRow(ctx, `
 			INSERT INTO exchange_rate_quotes (usdt_tmn_rate, source, fetched_at, metadata_json)
 			VALUES ($1,$2,$3,$4::jsonb) RETURNING id::text`,
 			quote.Rate.String(), quote.Source, quote.FetchedAt, rateQuoteMetadataJSON(quote)).Scan(&quoteID)

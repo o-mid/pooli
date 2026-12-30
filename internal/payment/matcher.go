@@ -525,7 +525,8 @@ func (m *Matcher) ApplyConfirmations(ctx context.Context, eventID string, confir
 			FROM chain_events ce
 			JOIN matched_transactions mt ON mt.chain_event_id = ce.id
 			JOIN payment_intents pi ON pi.id = mt.payment_intent_id
-			WHERE ce.event_id = $1 AND mt.match_type = 'EXACT'`, eventID).Scan(&intentID, &status, &merchantID, &txHash, &network, &amount)
+			WHERE ce.event_id = $1 AND mt.match_type = 'EXACT'
+			FOR UPDATE OF pi`, eventID).Scan(&intentID, &status, &merchantID, &txHash, &network, &amount)
 			if err == pgx.ErrNoRows {
 				return nil
 			}
@@ -535,6 +536,11 @@ func (m *Matcher) ApplyConfirmations(ctx context.Context, eventID string, confir
 			_, _ = tx.Exec(ctx, `UPDATE chain_events SET confirmations=$2 WHERE event_id=$1`, eventID, confirmations)
 			needed := m.requiredConfirmations(network)
 			if status == domain.StatusPaid {
+				return nil
+			}
+			// Confirmation updates may only advance an in-flight exact match.
+			// Review and exception states stay put so a later confirmation cannot settle them.
+			if status != domain.StatusSeen && status != domain.StatusConfirming {
 				return nil
 			}
 			next := domain.StatusConfirming
